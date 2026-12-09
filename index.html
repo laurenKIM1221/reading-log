@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="독서 기록장" />
+<link rel="manifest" href="/manifest.json" />
+<title>우리 가족 독서 기록장</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
+<style>
+  :root {
+    --bg: #FAF8F5;
+    --card: #FFFFFF;
+    --text: #1F2421;
+    --muted: #6C7570;
+    --border: #E8E3DC;
+    --accent: #2E6F40;
+    --accent-soft: #E9F3EC;
+    --warn: #B85D19;
+    --warn-soft: #FDF1E6;
+    --danger: #C0392B;
+    --star: #E6A100;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151816;
+      --card: #1F2421;
+      --text: #F2F0EC;
+      --muted: #9AA39E;
+      --border: #2E3530;
+      --accent: #5DBB75;
+      --accent-soft: #1E3324;
+      --warn: #F0944D;
+      --warn-soft: #332215;
+      --danger: #E56B5E;
+      --star: #F4B936;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    line-height: 1.5;
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  h1 { margin: 0; font-size: 22px; }
+  .sub { font-size: 13px; color: var(--muted); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .setup-banner {
+    background: var(--warn-soft);
+    color: var(--warn);
+    border: 1px solid var(--warn);
+    border-radius: 14px;
+    padding: 14px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    display: none;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button, .btn {
+    border: 0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-soft { background: var(--accent-soft); color: var(--accent); }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-danger { background: transparent; color: var(--danger); padding: 6px 10px; font-size: 13px; }
+  .search-row { display: flex; gap: 8px; margin-top: 10px; }
+  input[type="text"], input[type="date"], textarea, select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .scanner-box {
+    display: none;
+    margin-top: 12px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    position: relative;
+  }
+  .scanner-box video {
+    width: 100%;
+    max-height: 280px;
+    object-fit: cover;
+    display: block;
+  }
+  .scanner-guide {
+    position: absolute;
+    inset: 22% 12%;
+    border: 2px solid rgba(93, 187, 117, 0.9);
+    border-radius: 10px;
+    pointer-events: none;
+  }
+  .scanner-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(0,0,0,0.65);
+    color: #fff;
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: 999px;
+  }
+  .status { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .already-read {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    display: none;
+  }
+  .already-read small { display: block; margin-top: 3px; font-weight: 400; color: var(--text); }
+  .draft-box { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .draft-head { display: flex; gap: 12px; margin-bottom: 12px; }
+  .cover {
+    width: 68px;
+    height: 96px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .stars { display: flex; gap: 6px; font-size: 24px; margin: 8px 0; cursor: pointer; user-select: none; }
+  .star { color: var(--border); }
+  .star.on { color: var(--star); }
+  .filters {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .pills { display: flex; gap: 6px; }
+  .pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .book-list { display: grid; gap: 10px; }
+  .book-item {
+    display: flex;
+    gap: 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+  }
+  .book-meta { flex: 1; min-width: 0; }
+  .book-title { font-weight: 700; font-size: 15px; margin-bottom: 2px; }
+  .book-author { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-right: 6px;
+  }
+  .book-memo { font-size: 13px; margin-top: 6px; white-space: pre-wrap; }
+  .search-results { display: grid; gap: 8px; margin-top: 10px; }
+  .search-item {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .search-item img { width: 40px; height: 56px; object-fit: cover; border-radius: 4px; background: var(--border); }
+  .empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>📚 우리 가족 독서 기록장</h1>
+      <div class="sub" id="summaryText">불러오는 중...</div>
+    </div>
+    <button class="btn-ghost" id="csvBtn" type="button" style="padding:8px 12px;font-size:13px;">CSV</button>
+  </header>
+
+  <div id="setupBanner" class="setup-banner">
+    <strong>연결 설정이 필요해요!</strong><br/>
+    Vercel 프로젝트의 Environment Variables에 <code>SUPABASE_URL</code>과 <code>SUPABASE_ANON_KEY</code>를 입력하고 다시 배포해 주세요.
+  </div>
+
+  <div class="card">
+    <div class="btn-row">
+      <button class="btn-primary" id="liveScanBtn" type="button">📷 바코드 스캔</button>
+      <label class="btn btn-soft" style="margin:0;">
+        🖼️ 사진으로 찍기
+        <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none;" />
+      </label>
+    </div>
+
+    <div id="scannerBox" class="scanner-box">
+      <video id="video" playsinline muted></video>
+      <div class="scanner-guide"></div>
+      <button id="stopScanBtn" class="scanner-close" type="button">닫기</button>
+    </div>
+
+    <div class="search-row">
+      <input id="searchInput" type="text" placeholder="바코드가 안 찍히면 책 제목이나 ISBN 입력" />
+      <button id="searchBtn" class="btn-ghost" type="button" style="width:auto;white-space:nowrap;">검색</button>
+    </div>
+    <div id="status" class="status"></div>
+    <div id="searchResults" class="search-results"></div>
+
+    <div id="draftBox" class="draft-box">
+      <div id="alreadyReadBanner" class="already-read"></div>
+      <div class="draft-head">
+        <img id="draftCover" class="cover" alt="" />
+        <div style="flex:1;min-width:0;">
+          <input id="draftTitle" type="text" placeholder="책 제목" style="font-weight:700;margin-bottom:6px;" />
+          <input id="draftAuthor" type="text" placeholder="저자" style="margin-bottom:6px;" />
+          <input id="draftPublisher" type="text" placeholder="출판사" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label class="sub">읽은 사람</label>
+          <select id="draftReader">
+            <option value="라희">라희</option>
+            <option value="엄마">엄마</option>
+          </select>
+        </div>
+        <div>
+          <label class="sub">읽은 날짜</label>
+          <input id="draftDate" type="date" />
+        </div>
+      </div>
+      <div style="margin-top:8px;">
+        <div class="sub">별점</div>
+        <div id="starPicker" class="stars">
+          <span class="star on" data-v="1">★</span>
+          <span class="star on" data-v="2">★</span>
+          <span class="star on" data-v="3">★</span>
+          <span class="star on" data-v="4">★</span>
+          <span class="star on" data-v="5">★</span>
+        </div>
+      </div>
+      <textarea id="draftMemo" rows="2" placeholder="한 줄 감상이나 기억해 둘 점 (선택)"></textarea>
+      <div class="btn-row" style="margin-top:10px;">
+        <button id="cancelDraftBtn" class="btn-ghost" type="button">취소</button>
+        <button id="saveBookBtn" class="btn-primary" type="button">읽었어요! 기록 남기기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="pills" id="filterPills">
+      <button class="pill active" data-filter="all" type="button">전체</button>
+      <button class="pill" data-filter="라희" type="button">라희</button>
+      <button class="pill" data-filter="엄마" type="button">엄마</button>
+    </div>
+    <input id="listFilterInput" type="text" placeholder="기록 검색..." style="width:150px;padding:6px 10px;font-size:13px;" />
+  </div>
+
+  <div id="bookList" class="book-list"></div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let sb = null;
+  let books = [];
+  let filterReader = "all";
+  let draft = null;
+  let draftRating = 5;
+  let scanControls = null;
+
+  const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+
+  // 기기별 기본 읽은 사람 기억
+  const savedReader = localStorage.getItem("family_reader");
+  if (savedReader) $("draftReader").value = savedReader;
+  $("draftReader").addEventListener("change", () => {
+    localStorage.setItem("family_reader", $("draftReader").value);
+  });
+
+  async function init() {
+    try {
+      const cfg = await fetch("/api/config").then((r) => r.json());
+      if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+        $("setupBanner").style.display = "block";
+        $("summaryText").textContent = "설정 대기 중";
+        return;
+      }
+      sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      await loadBooks();
+    } catch (err) {
+      $("status").textContent = "초기화 중 오류가 발생했어요.";
+    }
+  }
+
+  async function loadBooks() {
+    if (!sb) return;
+    const { data, error } = await sb
+      .from("reading_logs")
+      .select("*")
+      .order("read_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) {
+      $("status").textContent = "기록을 불러오지 못했어요: " + error.message;
+      return;
+    }
+    books = data || [];
+    renderList();
+  }
+
+  function renderList() {
+    const q = $("listFilterInput").value.trim().toLowerCase();
+    const filtered = books.filter((b) => {
+      if (filterReader !== "all" && b.reader !== filterReader) return false;
+      if (q && !(`${b.title} ${b.author} ${b.memo}`.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const raheeCnt = books.filter((b) => b.reader === "라희").length;
+    const momCnt = books.filter((b) => b.reader === "엄마").length;
+    $("summaryText").textContent = `총 ${books.length}권 (라희 ${raheeCnt} · 엄마 ${momCnt})`;
+
+    const el = $("bookList");
+    if (!filtered.length) {
+      el.innerHTML = '<div class="empty">아직 기록된 책이 없어요.<br/>위에서 책 바코드를 찍어 첫 기록을 남겨 보세요!</div>';
+      return;
+    }
+    el.innerHTML = filtered.map((b) => `
+      <div class="book-item">
+        ${b.cover_url ? `<img class="cover" src="${esc(b.cover_url)}" alt="" />` : '<div class="cover" style="display:flex;align-items:center;justify-content:center;font-size:24px;">📖</div>'}
+        <div class="book-meta">
+          <div class="book-title">${esc(b.title)}</div>
+          <div class="book-author">${esc(b.author)}${b.publisher ? " · " + esc(b.publisher) : ""}</div>
+          <div>
+            <span class="badge">${esc(b.reader)}</span>
+            <span class="sub">${esc(b.read_date)} · <span style="color:var(--star)">${"★".repeat(b.rating || 0)}</span></span>
+          </div>
+          ${b.memo ? `<div class="book-memo">${esc(b.memo)}</div>` : ""}
+        </div>
+        <button class="btn-danger" data-del="${b.id}" type="button">삭제</button>
+      </div>
+    `).join("");
+
+    el.querySelectorAll("[data-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!sb) return;
+        const id = Number(btn.dataset.del);
+        await sb.from("reading_logs").delete().eq("id", id);
+        await loadBooks();
+      });
+    });
+  }
+
+  function findMatches(book) {
+    const cleanIsbn = String(book.isbn || "").replace(/[^0-9Xx]/g, "");
+    const cleanTitle = String(book.title || "").trim().toLowerCase();
+    return books.filter((b) => {
+      const bIsbn = String(b.isbn || "").replace(/[^0-9Xx]/g, "");
+      if (cleanIsbn && bIsbn && cleanIsbn === bIsbn) return true;
+      if (cleanTitle && String(b.title || "").trim().toLowerCase() === cleanTitle) return true;
+      return false;
+    });
+  }
+
+  function openDraft(book) {
+    draft = {
+      isbn: book.isbn || "",
+      title: book.title || "",
+      author: book.author || "",
+      publisher: book.publisher || "",
+      cover_url: book.cover_url || ""
+    };
+    $("searchResults").innerHTML = "";
+    const matches = findMatches(draft);
+    const banner = $("alreadyReadBanner");
+    if (matches.length) {
+      const details = matches.map((m) => `${esc(m.reader)} (${esc(m.read_date)}${m.rating ? " · " + "★".repeat(m.rating) : ""})`).join(", ");
+      banner.innerHTML = `✅ 이미 읽은 책이에요!<small>기록: ${details}</small>`;
+      banner.style.display = "block";
+      $("saveBookBtn").textContent = "한 번 더 기록 남기기";
+    } else {
+      banner.style.display = "none";
+      $("saveBookBtn").textContent = "읽었어요! 기록 남기기";
+    }
+    $("draftTitle").value = draft.title;
+    $("draftAuthor").value = draft.author;
+    $("draftPublisher").value = draft.publisher;
+    $("draftCover").src = draft.cover_url || "";
+    $("draftCover").style.display = draft.cover_url ? "block" : "none";
+    $("draftDate").value = todayStr();
+    $("draftMemo").value = "";
+    setRating(5);
+    $("draftBox").style.display = "block";
+  }
+
+  function setRating(v) {
+    draftRating = v;
+    $("starPicker").querySelectorAll(".star").forEach((s) => {
+      s.classList.toggle("on", Number(s.dataset.v) <= v);
+    });
+  }
+  $("starPicker").querySelectorAll(".star").forEach((s) => {
+    s.addEventListener("click", () => setRating(Number(s.dataset.v)));
+  });
+
+  async function lookupQuery(q) {
+    $("status").textContent = "책 정보를 찾는 중...";
+    $("searchResults").innerHTML = "";
+    const res = await fetch(`/api/lookup?q=${encodeURIComponent(q)}`).then((r) => r.json());
+    const list = res.books || [];
+    if (!list.length) {
+      $("status").textContent = "책 정보를 찾지 못했어요. 직접 입력해서 기록할 수 있어요.";
+      openDraft({ isbn: /^\d+$/.test(q) ? q : "", title: /^\d+$/.test(q) ? "" : q });
+      return;
+    }
+    $("status").textContent = "";
+    if (list.length === 1) {
+      openDraft(list[0]);
+      return;
+    }
+    $("searchResults").innerHTML = list.map((b, idx) => `
+      <div class="search-item" data-idx="${idx}">
+        ${b.cover_url ? `<img src="${esc(b.cover_url)}" alt="" />` : '<div style="width:40px;height:56px;background:var(--border);border-radius:4px;"></div>'}
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:600;font-size:14px;">${esc(b.title)}</div>
+          <div class="sub">${esc(b.author)}${b.publisher ? " · " + esc(b.publisher) : ""}</div>
+        </div>
+      </div>
+    `).join("");
+    $("searchResults").querySelectorAll(".search-item").forEach((el) => {
+      el.addEventListener("click", () => openDraft(list[Number(el.dataset.idx)]));
+    });
+  }
+
+  function stopScanner() {
+    if (scanControls) {
+      scanControls.stop();
+      scanControls = null;
+    }
+    $("scannerBox").style.display = "none";
+  }
+
+  $("liveScanBtn").addEventListener("click", async () => {
+    if (scanControls) { stopScanner(); return; }
+    if (!window.ZXingBrowser) {
+      $("status").textContent = "스캐너를 불러오지 못했어요. 사진으로 찍기나 검색을 이용해 주세요.";
+      return;
+    }
+    $("scannerBox").style.display = "block";
+    $("status").textContent = "책 뒷면 바코드를 네모 안에 맞춰 주세요.";
+    try {
+      const reader = new ZXingBrowser.BrowserMultiFormatReader();
+      scanControls = await reader.decodeFromVideoDevice(undefined, $("video"), (result) => {
+        if (result) {
+          const code = result.getText();
+          stopScanner();
+          $("status").textContent = `ISBN 확인: ${code}`;
+          lookupQuery(code);
+        }
+      });
+    } catch (err) {
+      stopScanner();
+      $("status").textContent = "카메라를 열지 못했어요. 사파리 카메라 권한을 확인하거나 '사진으로 찍기'를 써 주세요.";
+    }
+  });
+  $("stopScanBtn").addEventListener("click", stopScanner);
+
+  $("photoInput").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $("status").textContent = "사진에서 바코드를 읽는 중...";
+    const url = URL.createObjectURL(file);
+    try {
+      const reader = new ZXingBrowser.BrowserMultiFormatReader();
+      const result = await reader.decodeFromImageUrl(url);
+      const code = result.getText();
+      $("status").textContent = `ISBN 확인: ${code}`;
+      await lookupQuery(code);
+    } catch {
+      $("status").textContent = "바코드가 흐려서 읽지 못했어요. 아래 검색창에 제목이나 ISBN을 입력해 주세요.";
+    } finally {
+      URL.revokeObjectURL(url);
+      e.target.value = "";
+    }
+  });
+
+  $("searchBtn").addEventListener("click", () => {
+    const q = $("searchInput").value.trim();
+    if (q) lookupQuery(q);
+  });
+  $("searchInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const q = $("searchInput").value.trim();
+      if (q) lookupQuery(q);
+    }
+  });
+
+  $("cancelDraftBtn").addEventListener("click", () => {
+    $("draftBox").style.display = "none";
+    draft = null;
+  });
+
+  $("saveBookBtn").addEventListener("click", async () => {
+    if (!sb) {
+      $("status").textContent = "Supabase 연결 설정을 먼저 완료해 주세요.";
+      return;
+    }
+    const title = $("draftTitle").value.trim();
+    if (!title) { $("status").textContent = "책 제목을 입력해 주세요."; return; }
+    $("saveBookBtn").disabled = true;
+    const { error } = await sb.from("reading_logs").insert([{
+      isbn: draft?.isbn || "",
+      title,
+      author: $("draftAuthor").value.trim(),
+      publisher: $("draftPublisher").value.trim(),
+      cover_url: draft?.cover_url || "",
+      reader: $("draftReader").value,
+      read_date: $("draftDate").value || todayStr(),
+      rating: draftRating,
+      memo: $("draftMemo").value.trim()
+    }]);
+    $("saveBookBtn").disabled = false;
+    if (error) {
+      $("status").textContent = "저장하지 못했어요: " + error.message;
+      return;
+    }
+    $("draftBox").style.display = "none";
+    $("searchInput").value = "";
+    $("status").textContent = "저장했어요!";
+    await loadBooks();
+  });
+
+  $("filterPills").querySelectorAll(".pill").forEach((p) => {
+    p.addEventListener("click", () => {
+      filterReader = p.dataset.filter;
+      $("filterPills").querySelectorAll(".pill").forEach((x) => x.classList.toggle("active", x === p));
+      renderList();
+    });
+  });
+  $("listFilterInput").addEventListener("input", renderList);
+
+  $("csvBtn").addEventListener("click", () => {
+    const rows = [["읽은사람","날짜","제목","저자","출판사","ISBN","별점","메모"]];
+    books.forEach((b) => rows.push([b.reader, b.read_date, b.title, b.author, b.publisher, b.isbn, b.rating, b.memo]));
+    const csv = "\uFEFF" + rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    a.download = `가족_독서기록_${todayStr()}.csv`;
+    a.click();
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
